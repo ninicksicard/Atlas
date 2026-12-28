@@ -1,0 +1,7 @@
+{
+  "available": false,
+  "reason": "Syncthing is not available in this read-only demo.",
+  "devices": [],
+  "shares": {},
+  "pairing": []
+}

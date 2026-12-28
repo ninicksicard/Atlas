@@ -1,0 +1,666 @@
+{
+  "generated_at": "2026-12-27",
+  "config": {
+    "scan_depth": 4,
+    "workspace_root": "/projects",
+    "home": "~"
+  },
+  "roots": [
+    {
+      "label": "workspace",
+      "path": "/projects",
+      "writable": true,
+      "available": true
+    },
+    {
+      "label": "drive",
+      "path": "/mnt/mydrive/Projects",
+      "writable": false,
+      "available": true
+    },
+    {
+      "label": "active",
+      "path": "/mnt/mydrive/ActiveProjects",
+      "writable": false,
+      "available": true
+    },
+    {
+      "label": "phone",
+      "path": "/phone/Projects",
+      "writable": false,
+      "available": true
+    }
+  ],
+  "projects": [
+    {
+      "id": "cat-toy",
+      "name": "Cat Toy",
+      "summary": "Motorised cat toy; five implementations gathered into one project folder.",
+      "role": "hardware",
+      "family": "cat-toy",
+      "tags": [
+        "micropython",
+        "circuitpython",
+        "esp-idf",
+        "esp32",
+        "motor",
+        "mqtt"
+      ],
+      "origin": null,
+      "template": null,
+      "next": "Use `variants/mqtt-pattern` as the canonical standalone firmware; port it into the `template-app` module when SmartIOTTemplate takes over; keep the ESP-IDF controller as a reference only.",
+      "updated": "2026-11-29",
+      "notes": "The project folder is now the single home for the toy. `variants/` holds the implementations that used to live only on the Drive:\n\n- `variants/micropython-flat/` — catToy.py + servoController.py\n- `variants/micropython-structured/` — MOTOR.py + CustomLock\n- `variants/mqtt-pattern/` — MQTT / pattern-driven variant\n- `variants/esp-idf-controller/` — ESP-IDF/CircuitPython controller; venv and SDK excluded\n- `variants/template-app/` — the app module from SmartIOTTemplate\n\nThe five originals remain on the Drive and are listed in `project.ui.yml` with a `bundled` pointer. The two phone copies are stale and hold nothing useful.\n\nCanonical decision (2026-11-29): `variants/mqtt-pattern` is the canonical standalone implementation (newest complete firmware: boot, pattern engine, motor control, sequence manager). `variants/template-app` is the 3-file forward path inside SmartIOTTemplate, and the ESP-IDF/CircuitPython controller stays as a reference experiment rather than a build target.\n",
+      "copies": [
+        {
+          "path": "/projects/cat-toy",
+          "role": "source",
+          "note": "Project folder",
+          "bundled": "",
+          "exists": true,
+          "files": 82,
+          "bytes": 256436,
+          "truncated": false,
+          "last_modified": "2026-11-22",
+          "kind": "dir",
+          "volume": {
+            "label": "workspace",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": null
+        },
+        {
+          "path": "/mnt/mydrive/Projects/Python_projects/CatToy",
+          "role": "backup",
+          "note": "Original of variants/micropython-flat; kept as a backup",
+          "bundled": "variants/micropython-flat",
+          "exists": true,
+          "files": 8,
+          "bytes": 32021,
+          "truncated": false,
+          "last_modified": "2024-12-25",
+          "kind": "dir",
+          "volume": {
+            "label": "MyDrive/Projects",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "behind",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/mnt/mydrive/Projects/MicroPython_projects/NewCatToy",
+          "role": "backup",
+          "note": "Original of variants/micropython-structured; kept as a backup",
+          "bundled": "variants/micropython-structured",
+          "exists": true,
+          "files": 55,
+          "bytes": 131032,
+          "truncated": false,
+          "last_modified": "2025-03-09",
+          "kind": "dir",
+          "volume": {
+            "label": "MyDrive/Projects",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "behind",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/mnt/mydrive/Projects/MicroPython_projects/mqttCatToy",
+          "role": "backup",
+          "note": "Original of variants/mqtt-pattern; kept as a backup",
+          "bundled": "variants/mqtt-pattern",
+          "exists": true,
+          "files": 11,
+          "bytes": 61962,
+          "truncated": false,
+          "last_modified": "2026-05-02",
+          "kind": "dir",
+          "volume": {
+            "label": "MyDrive/Projects",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "behind",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/mnt/mydrive/Projects/CircuitPython_projects/cat toy",
+          "role": "backup",
+          "note": "Original of variants/esp-idf-controller; kept as a backup",
+          "bundled": "variants/esp-idf-controller",
+          "exists": true,
+          "files": 1429,
+          "bytes": 22751595,
+          "truncated": false,
+          "last_modified": "2022-10-19",
+          "kind": "dir",
+          "volume": {
+            "label": "MyDrive/Projects",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "differs",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/mnt/mydrive/Projects/MicroPython_projects/SmartIOTTemplate/app/cat_toy",
+          "role": "backup",
+          "note": "Original of variants/template-app; kept as a backup",
+          "bundled": "variants/template-app",
+          "exists": true,
+          "files": 3,
+          "bytes": 24449,
+          "truncated": false,
+          "last_modified": "2026-07-26",
+          "kind": "dir",
+          "volume": {
+            "label": "MyDrive/Projects",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "behind",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/phone/Projects/MicroPython_projects/NewCatToy",
+          "role": "stale",
+          "note": "Phone copy: 4 files, lib only",
+          "bundled": "",
+          "exists": true,
+          "files": 4,
+          "bytes": 4699,
+          "truncated": false,
+          "last_modified": "2025-01-03",
+          "kind": "dir",
+          "volume": {
+            "label": "phone",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "behind",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/phone/Projects/cat toy",
+          "role": "stale",
+          "note": "Empty directory, 0 files",
+          "bundled": "",
+          "exists": true,
+          "files": 0,
+          "bytes": 0,
+          "truncated": false,
+          "last_modified": "2026-02-24",
+          "kind": "dir",
+          "volume": {
+            "label": "phone",
+            "mounted": true
+          },
+          "state": "empty",
+          "reason": "empty folder",
+          "freshness": {
+            "verdict": "behind",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/mnt/mydrive/Projects/cat-toy",
+          "role": "backup",
+          "note": "Mirror created 2026-11-22; verified identical to this folder (earlier mirror)",
+          "bundled": "",
+          "exists": true,
+          "files": 82,
+          "bytes": 256436,
+          "truncated": false,
+          "last_modified": "2026-11-22",
+          "kind": "dir",
+          "volume": {
+            "label": "MyDrive/Projects",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "current",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        },
+        {
+          "path": "/mnt/backup/Projects mirror/cat-toy",
+          "role": "mirror",
+          "note": "backup mirror, verified 2026-11-28 (234 files)",
+          "bundled": "",
+          "exists": true,
+          "files": 82,
+          "bytes": 256436,
+          "truncated": false,
+          "last_modified": "2026-11-22",
+          "kind": "dir",
+          "volume": {
+            "label": "backup/Projects mirror",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "current",
+            "source_files": 82,
+            "source_bytes": 256436,
+            "source_newest": "2026-11-22"
+          }
+        }
+      ],
+      "copy_stats": {
+        "total": 10,
+        "by_role": {
+          "source": 1,
+          "backup": 6,
+          "stale": 2,
+          "mirror": 1
+        },
+        "present": 10,
+        "missing": 0,
+        "offline": 0,
+        "absent": 0,
+        "behind": 6,
+        "empty": 1,
+        "files": 1756,
+        "bytes": 23775066,
+        "newest": "2026-11-22",
+        "oldest": "2022-10-19",
+        "bundled": 5
+      },
+      "links": [
+        {
+          "kind": "template",
+          "target": "smart-iot-template",
+          "note": "mqttCatToy and app/cat_toy descend from this framework"
+        },
+        {
+          "kind": "related",
+          "target": "project-atlas",
+          "note": "Registered here as the first test sample"
+        }
+      ],
+      "github": {
+        "repo": "",
+        "visibility": "private",
+        "branch": "main",
+        "create": true,
+        "last_push": null
+      },
+      "codeberg": {
+        "repo": "",
+        "visibility": "private",
+        "branch": "main",
+        "create": true,
+        "last_push": null
+      },
+      "actions": {
+        "rename_ok": false,
+        "publish_ok": false,
+        "archive_ok": false,
+        "consolidate": false,
+        "cleanup": false,
+        "analyze": false,
+        "launch": false,
+        "import_ok": false,
+        "push_ok": false,
+        "codeberg_push_ok": false,
+        "presentation": false,
+        "backup_to": null
+      },
+      "review": "",
+      "ui_notes": "Mirror: `/mnt/backup/Projects mirror/cat-toy` — created 2026-11-28, verified identical (234 files).\nCanonical generation selected 2026-11-29: `variants/mqtt-pattern`; `template-app` is the forward path; the ESP-IDF controller remains a reference variant.\n",
+      "consolidation": {
+        "completed_at": "2026-11-22",
+        "items": [
+          {
+            "slug": "micropython-flat",
+            "from": "/mnt/mydrive/Projects/Python_projects/CatToy",
+            "to": "variants/micropython-flat",
+            "files": 7,
+            "status": "copied",
+            "note": "Flat MicroPython era: catToy.py + servoController.py"
+          },
+          {
+            "slug": "micropython-structured",
+            "from": "/mnt/mydrive/Projects/MicroPython_projects/NewCatToy",
+            "to": "variants/micropython-structured",
+            "files": 54,
+            "status": "copied",
+            "note": "Structured flat-era rewrite: MOTOR.py + CustomLock"
+          },
+          {
+            "slug": "mqtt-pattern",
+            "from": "/mnt/mydrive/Projects/MicroPython_projects/mqttCatToy",
+            "to": "variants/mqtt-pattern",
+            "files": 11,
+            "status": "copied",
+            "note": "MQTT and pattern-driven variant"
+          },
+          {
+            "slug": "esp-idf-controller",
+            "from": "/mnt/mydrive/Projects/CircuitPython_projects/cat toy",
+            "to": "variants/esp-idf-controller",
+            "files": 4,
+            "status": "copied",
+            "note": "ESP-IDF/CircuitPython controller; venv and SDK excluded"
+          },
+          {
+            "slug": "template-app",
+            "from": "/mnt/mydrive/Projects/MicroPython_projects/SmartIOTTemplate/app/cat_toy",
+            "to": "variants/template-app",
+            "files": 3,
+            "status": "copied",
+            "note": "The same idea as an app module inside SmartIOTTemplate"
+          }
+        ]
+      },
+      "launch": [],
+      "launch_error": null,
+      "import": null,
+      "merge": null,
+      "merge_into": null,
+      "backup_suggestions": [
+        {
+          "label": "backup/Projects mirror",
+          "path": "/mnt/backup/Projects mirror/cat-toy",
+          "available": true,
+          "reason": "Mirror the whole project folder here"
+        },
+        {
+          "label": "MyDrive/Projects",
+          "path": "/mnt/mydrive/Projects/cat-toy",
+          "available": true,
+          "reason": "Mirror the whole project folder here"
+        }
+      ],
+      "ui_updated": "2026-11-29",
+      "card_path": "/projects/cat-toy/project.yml",
+      "ui_path": "/projects/cat-toy/project.ui.yml",
+      "root": "workspace",
+      "writable": true,
+      "has_ui": true,
+      "needs_review": false,
+      "shadowed_cards": [
+        "/mnt/mydrive/Projects/cat-toy/project.yml"
+      ]
+    },
+    {
+      "id": "project-atlas",
+      "name": "Project Atlas",
+      "summary": "Local-first project registry with review marks: project.yml holds identity, project.ui.yml holds copies, links and agent-facing marks. A standard-library Python web app and CLI read those cards and act only on requested marks.",
+      "role": "software",
+      "family": "project-registry",
+      "tags": [
+        "python",
+        "web-ui",
+        "cli",
+        "yaml",
+        "metadata",
+        "local-first",
+        "project-registry"
+      ],
+      "origin": null,
+      "template": null,
+      "next": "Register the SmartIOTTemplate family and the DIN/FFF EDA families as cards.",
+      "updated": "2026-12-20",
+      "notes": "Entry points: `app.py` starts the HTTP server (default\nhttp://127.0.0.1:8765); `atlasctl` is the CLI for review, copies, launch,\nGitHub and Codeberg. The core is `atlas/store.py` (scanning, cards, YAML\nsidecars) and `atlas/server.py` (JSON API); the UI is plain HTML/CSS/JS under\n`static/`.\n\nStack: Python 3 standard library plus PyYAML, no build step. Reads\n`project.yml` from every project it can find and writes only\n`project.ui.yml`, so hand-written metadata and agent notes are never\nclobbered. The cards are the source of truth; this app is a view over them.\n\nRoots are configured in config.json. Read-only roots can be indexed and\nlinked, but only cards inside the writable workspace root can be edited.\n\nState: the service is running on port 8765. Features include copies and\ncleanup audits, launch buttons, imports, merges, GitHub/Codeberg push plans,\nSyncthing devices and downloads intake; 9 unittest modules cover the store\nand CLI (README: `python3 -m unittest discover -s tests -t . -v`).\n\nVariants: the second recorded copy at the backup mirror is an older backup\n(26 files vs 52 in the source), not a separate implementation; no\n`variants/` directory was found.\n",
+      "copies": [
+        {
+          "path": "/projects/project-atlas",
+          "role": "source",
+          "note": "The working copy; the app, its cards and its config all live here.",
+          "bundled": "",
+          "exists": true,
+          "files": 575,
+          "bytes": 17591999,
+          "truncated": false,
+          "last_modified": "2026-12-27",
+          "kind": "dir",
+          "volume": {
+            "label": "workspace",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": null
+        },
+        {
+          "path": "/mnt/backup/Projects mirror/project-atlas",
+          "role": "mirror",
+          "note": "backup mirror, verified 2026-11-28 (183 files)",
+          "bundled": "",
+          "exists": true,
+          "files": 26,
+          "bytes": 2002540,
+          "truncated": false,
+          "last_modified": "2026-11-28",
+          "kind": "dir",
+          "volume": {
+            "label": "backup/Projects mirror",
+            "mounted": true
+          },
+          "state": "present",
+          "reason": "present",
+          "freshness": {
+            "verdict": "behind",
+            "source_files": 575,
+            "source_bytes": 17591999,
+            "source_newest": "2026-12-27"
+          }
+        }
+      ],
+      "copy_stats": {
+        "total": 2,
+        "by_role": {
+          "source": 1,
+          "mirror": 1
+        },
+        "present": 2,
+        "missing": 0,
+        "offline": 0,
+        "absent": 0,
+        "behind": 1,
+        "empty": 0,
+        "files": 601,
+        "bytes": 19594539,
+        "newest": "2026-12-27",
+        "oldest": "2026-11-28",
+        "bundled": 0
+      },
+      "links": [
+        {
+          "kind": "related",
+          "target": "cat-toy",
+          "note": "First test sample; the project that exposed the template family."
+        },
+        {
+          "kind": "github",
+          "target": "https://github.com/ninicksicard/project-atlas",
+          "note": "pushed 2026-12-20"
+        },
+        {
+          "kind": "codeberg",
+          "target": "https://codeberg.org/ninicksicard/project-atlas",
+          "note": "pushed 2026-12-20"
+        }
+      ],
+      "github": {
+        "repo": "ninicksicard/project-atlas",
+        "visibility": "private",
+        "branch": "main",
+        "create": true,
+        "last_push": {
+          "at": "2026-12-20T11:23:51",
+          "commit": "2daba0ff6f997abdb3def5f2c815f55b95fb2520",
+          "url": "https://github.com/ninicksicard/project-atlas",
+          "branch": "main",
+          "files": 53,
+          "bytes": 3376658
+        }
+      },
+      "codeberg": {
+        "repo": "ninicksicard/project-atlas",
+        "visibility": "private",
+        "branch": "main",
+        "create": true,
+        "last_push": {
+          "at": "2026-12-20T11:24:53",
+          "commit": "2daba0ff6f997abdb3def5f2c815f55b95fb2520",
+          "url": "https://codeberg.org/ninicksicard/project-atlas",
+          "branch": "main",
+          "files": 52,
+          "bytes": 3376851
+        }
+      },
+      "actions": {
+        "rename_ok": false,
+        "publish_ok": false,
+        "archive_ok": false,
+        "consolidate": false,
+        "cleanup": false,
+        "analyze": false,
+        "launch": false,
+        "import_ok": false,
+        "push_ok": false,
+        "codeberg_push_ok": false,
+        "presentation": false,
+        "backup_to": null
+      },
+      "review": "",
+      "ui_notes": "Mirror: `/mnt/backup/Projects mirror/project-atlas` — created 2026-11-28, verified identical (183 files).\n",
+      "consolidation": {
+        "completed_at": null,
+        "items": []
+      },
+      "launch": [
+        {
+          "label": "Open Project Atlas",
+          "kind": "url",
+          "url": "http://127.0.0.1:8765",
+          "note": "Opens the already-running Atlas web UI.",
+          "detail": "http://127.0.0.1:8765"
+        }
+      ],
+      "launch_error": null,
+      "import": null,
+      "merge": null,
+      "merge_into": null,
+      "backup_suggestions": [
+        {
+          "label": "backup/Projects mirror",
+          "path": "/mnt/backup/Projects mirror/project-atlas",
+          "available": true,
+          "reason": "Mirror the whole project folder here"
+        },
+        {
+          "label": "MyDrive/Projects",
+          "path": "/mnt/mydrive/Projects/project-atlas",
+          "available": true,
+          "reason": "Mirror the whole project folder here"
+        }
+      ],
+      "ui_updated": "2026-12-20",
+      "card_path": "/projects/project-atlas/project.yml",
+      "ui_path": "/projects/project-atlas/project.ui.yml",
+      "root": "workspace",
+      "writable": true,
+      "has_ui": true,
+      "needs_review": false
+    }
+  ],
+  "stats": {
+    "projects": 2,
+    "families": 2,
+    "copies": 12,
+    "missing_copies": 0,
+    "review": 0,
+    "roots": 4,
+    "roots_available": 4
+  },
+  "roles": [
+    "source",
+    "mirror",
+    "backup",
+    "variant",
+    "stale"
+  ],
+  "github": {
+    "connected": false,
+    "login": "",
+    "name": "",
+    "avatar_url": "",
+    "scopes": [],
+    "connected_at": null,
+    "verified_at": null,
+    "auth_file": "",
+    "token_hint": ""
+  },
+  "codeberg": {
+    "connected": false,
+    "login": "",
+    "name": "",
+    "avatar_url": "",
+    "scopes": [],
+    "connected_at": null,
+    "verified_at": null,
+    "auth_file": "",
+    "token_hint": ""
+  },
+  "sync": {
+    "available": false,
+    "reason": "Syncthing is not available in this read-only demo.",
+    "devices": [],
+    "shares": {},
+    "pairing": []
+  },
+  "server": {
+    "boot_id": "demo",
+    "pid": 0,
+    "started_at": null,
+    "relaunch": {
+      "mode": "blocked",
+      "reason": "This is a static demo; there is no server to relaunch."
+    }
+  }
+}

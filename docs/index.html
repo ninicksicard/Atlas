@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project Atlas</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <circle cx="16" cy="16" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <circle cx="16" cy="16" r="1.8" fill="currentColor"/>
+        <path d="M16 1v6M16 25v6M1 16h6M25 16h6" stroke="currentColor" stroke-width="1.4"/>
+      </svg>
+      <div class="brand-text">
+        <h1>Project Atlas</h1>
+        <p>local-first project registry</p>
+      </div>
+    </div>
+
+    <div class="search">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13.5 13.5 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input id="search" type="search" placeholder="Search names, tags, paths, links…" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+    </div>
+
+    <div class="top-actions">
+      <button id="githubBtn" class="ghost" type="button" title="GitHub connection" aria-label="GitHub account">
+        <span class="gh-dot" id="githubDot"></span>
+        <span id="githubBtnLabel">GitHub</span>
+      </button>
+      <button id="codebergBtn" class="ghost" type="button" title="Codeberg connection" aria-label="Codeberg account">
+        <span class="gh-dot" id="codebergDot"></span>
+        <span id="codebergBtnLabel">Codeberg</span>
+      </button>
+      <button id="reviewBtn" class="ghost" type="button">
+        Review
+        <span id="reviewCount" class="pill">0</span>
+      </button>
+      <button id="rescanBtn" class="ghost icon-only" type="button" title="Rescan roots">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.5 6.5 0 1 0 .3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M16.8 3.8v4.4h-4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="relaunchBtn" class="ghost icon-only" type="button" title="Relaunch the Atlas server (picks up code and config changes)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.3v5.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6.3 5.9a6 6 0 1 0 7.4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+      <button id="addBtn" class="primary" type="button">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        Add / import
+      </button>
+    </div>
+  </header>
+
+  <main class="layout" id="layout">
+    <aside class="sidebar">
+      <nav class="filters" id="filters">
+        <button class="filter active" data-filter="all" type="button">
+          <span>All projects</span><span class="count" id="allCount">0</span>
+        </button>
+        <button class="filter" data-filter="review" type="button">
+          <span>Needs review</span><span class="count accent" id="navReviewCount">0</span>
+        </button>
+      </nav>
+
+      <section class="side-section">
+        <h2>Families</h2>
+        <ul class="side-list" id="families"></ul>
+      </section>
+
+      <section class="side-section">
+        <h2>Roots</h2>
+        <ul class="side-list roots" id="roots"></ul>
+      </section>
+
+      <section class="side-section">
+        <h2>Devices</h2>
+        <ul class="side-list devices" id="devices"></ul>
+      </section>
+
+      <footer class="side-foot">
+        <div id="scanInfo">scanning…</div>
+        <div class="muted" id="workspacePath"></div>
+        <div class="muted" id="serverInfo"></div>
+      </footer>
+    </aside>
+
+    <section class="content">
+      <div class="content-head">
+        <div>
+          <h2 id="viewTitle">All projects</h2>
+          <p id="viewMeta" class="muted"></p>
+          <p class="select-hint">Shift-click a second card to select a range · Ctrl/⌘-click toggles</p>
+        </div>
+        <div class="content-tools">
+          <button id="resetFilter" class="ghost small hidden" type="button">Clear filter</button>
+        </div>
+      </div>
+
+      <div id="reviewBanner" class="review-banner hidden">
+        <div>
+          <strong>Review marks</strong>
+          <p class="muted">Marks you leave here are what the agent acts on: rename, back up, publish, archive.</p>
+        </div>
+        <button id="copyBrief" class="ghost" type="button">Copy brief</button>
+      </div>
+
+      <div id="cards" class="cards"></div>
+      <div id="empty" class="empty hidden">
+        <div class="empty-mark">◎</div>
+        <h3>No projects here</h3>
+        <p class="muted">Add a folder that is already in the workspace, or import one from a remote location.</p>
+        <button class="primary" id="emptyAdd" type="button">Add / import</button>
+      </div>
+    </section>
+
+    <aside id="detail" class="detail hidden" aria-label="Project details"></aside>
+    <div id="detailResizer" class="resizer hidden" title="Drag to resize"></div>
+  </main>
+
+  <div class="modal-backdrop hidden" id="addModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+      <header class="modal-head">
+        <div>
+          <h2 id="addTitle">Add or import a folder</h2>
+          <p class="muted">Pick a workspace folder to give it a card, or pick a folder on another drive, the phone or a mounted location to import it. Atlas shows exactly what will be created before you commit. Nothing is moved or deleted.</p>
+        </div>
+        <button class="icon-only close" id="addClose" type="button" aria-label="Close">×</button>
+      </header>
+
+      <div class="modal-body">
+        <div class="intent-switch" id="addIntents" role="tablist" aria-label="Where is the folder?">
+          <button class="intent active" type="button" role="tab" data-intent="workspace" aria-selected="true">
+            <span class="intent-mark">▣</span>
+            <span class="intent-text">
+              <strong>In the workspace</strong>
+              <small>The card lives inside the folder</small>
+            </span>
+          </button>
+          <button class="intent" type="button" role="tab" data-intent="import" aria-selected="false">
+            <span class="intent-mark">↓</span>
+            <span class="intent-text">
+              <strong>Import from a remote folder</strong>
+              <small>Local folder + card + import request</small>
+            </span>
+          </button>
+        </div>
+
+        <div class="picker">
+          <div class="picker-top">
+            <button id="pickerUp" class="ghost icon-only" type="button" title="Go up one folder">↑</button>
+            <nav id="pickerCrumbs" class="crumbs" aria-label="Folder path"></nav>
+          </div>
+
+          <div id="pickerRoots" class="picker-roots"></div>
+
+          <div class="picker-filter">
+            <input id="pickerFilter" type="search" placeholder="Filter folders in this location…" autocomplete="off">
+            <button id="pickerHidden" class="ghost small" type="button" title="Show hidden folders">Hidden</button>
+          </div>
+
+          <div id="pickerList" class="picker-list">
+            <div class="browse-empty">Loading…</div>
+          </div>
+
+          <div class="picker-foot">
+            <div class="picker-selected">
+              <span class="muted">Selected folder</span>
+              <code id="pickedPath">…</code>
+            </div>
+            <span id="pickedBadge" class="badge"></span>
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary>Paste a path instead</summary>
+          <div class="browse-controls">
+            <input id="addPath" type="text" placeholder="/home/… or /run/media/…" autocomplete="off" spellcheck="false">
+            <button id="addGo" class="ghost" type="button">Go</button>
+          </div>
+        </details>
+
+        <div class="plan" id="addPlan" aria-live="polite">
+          <div class="plan-head">
+            <span>What will happen</span>
+            <span class="badge" id="planBadge"></span>
+          </div>
+          <div class="plan-row">
+            <span class="plan-label">Source</span>
+            <code id="planSource">Pick a folder above</code>
+          </div>
+          <div class="plan-row">
+            <span class="plan-label" id="planTargetLabel">Card</span>
+            <code id="planTarget">—</code>
+          </div>
+          <div class="plan-row">
+            <span class="plan-label">Project id</span>
+            <code id="planId">—</code>
+          </div>
+          <p class="plan-note" id="planNote"></p>
+        </div>
+
+        <label class="check-row hidden" id="addImportRow">
+          <input type="checkbox" id="addImport" checked>
+          <span>
+            <strong>Request the import</strong> — mark this card for review so the agent
+            copies the remote folder into the new local folder. The original stays where it is.
+          </span>
+        </label>
+
+        <div class="grid-2 add-fields">
+          <div class="field">
+            <label for="addName">Display name</label>
+            <input id="addName" type="text" placeholder="Defaults to the folder name" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="addId">Project id</label>
+            <input id="addId" type="text" placeholder="kebab-case, derived from the name" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field hidden add-folder-field" id="addFolderField">
+            <label for="addFolder">Local folder name <span class="muted">(created in the workspace)</span></label>
+            <input id="addFolder" type="text" placeholder="Defaults to the source folder name" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+        <p class="section-note" id="addHint"></p>
+      </div>
+
+      <footer class="modal-foot">
+        <span id="addError" class="error"></span>
+        <div class="modal-actions">
+          <button id="addCancel" class="ghost" type="button">Cancel</button>
+          <button id="addCreate" class="primary" type="button">Create card</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="githubModal">
+    <div class="modal narrow" role="dialog" aria-modal="true" aria-labelledby="ghTitle">
+      <header class="modal-head">
+        <div>
+          <h2 id="ghTitle">GitHub</h2>
+          <p class="muted">One token, stored outside the workspace. The UI only records “push allowed” on a project — the agent runs the push after you confirm the plan.</p>
+        </div>
+        <button class="icon-only close" id="ghClose" type="button" aria-label="Close">×</button>
+      </header>
+
+      <div class="modal-body">
+        <div id="ghAccount" class="gh-account hidden">
+          <img id="ghAvatar" class="gh-avatar" alt="" width="42" height="42">
+          <div class="gh-account-text">
+            <strong id="ghLogin"></strong>
+            <span class="muted" id="ghMeta"></span>
+          </div>
+        </div>
+
+        <div id="ghConnectForm">
+          <ol class="gh-steps">
+            <li>
+              Open <a id="ghTokenLink" href="https://github.com/settings/tokens/new?scopes=repo&amp;description=Project%20Atlas" target="_blank" rel="noreferrer">github.com/settings/tokens/new</a>
+              and create a <strong>classic</strong> token with the <code>repo</code> scope.
+              A fine-grained token works too: <em>Contents: read and write</em>, plus
+              <em>Administration: write</em> if Atlas should create repositories.
+            </li>
+            <li>
+              Paste it below. Atlas checks it against the API and keeps it in a 0600 file
+              outside the workspace. It is never written into a project card, never sent
+              back to this page, and never put in a git remote.
+            </li>
+          </ol>
+          <div class="field">
+            <label for="ghToken">Personal access token</label>
+            <input id="ghToken" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" spellcheck="false">
+          </div>
+          <p class="section-note" id="ghStorageNote"></p>
+        </div>
+      </div>
+
+      <footer class="modal-foot">
+        <span id="ghError" class="error"></span>
+        <div class="modal-actions">
+          <button id="ghDisconnect" class="ghost hidden" type="button">Disconnect</button>
+          <button id="ghCancel" class="ghost" type="button">Close</button>
+          <button id="ghSave" class="primary" type="button">Validate and save</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="codebergModal">
+    <div class="modal narrow" role="dialog" aria-modal="true" aria-labelledby="cbTitle">
+      <header class="modal-head">
+        <div>
+          <h2 id="cbTitle">Codeberg</h2>
+          <p class="muted">One access token, stored outside the workspace. Atlas checks it against
+            Codeberg and keeps the account here; no project files are uploaded from this dialog.
+            Pushes run from the agent after you confirm the plan.</p>
+        </div>
+        <button class="icon-only close" id="cbClose" type="button" aria-label="Close">×</button>
+      </header>
+
+      <div class="modal-body">
+        <div id="cbAccount" class="gh-account hidden">
+          <img id="cbAvatar" class="gh-avatar" alt="" width="42" height="42">
+          <div class="gh-account-text">
+            <strong id="cbLogin"></strong>
+            <span class="muted" id="cbMeta"></span>
+          </div>
+        </div>
+
+        <div id="cbConnectForm">
+          <ol class="gh-steps">
+            <li>
+              Open <a id="cbTokenLink" href="https://codeberg.org/user/settings/applications" target="_blank" rel="noreferrer">codeberg.org/user/settings/applications</a>
+              and generate an access token. <code>read:user</code> is enough to connect the
+              account; add <code>write:repository</code> if Atlas should push and create
+              repositories.
+            </li>
+            <li>
+              Paste it below. Atlas checks it against the Codeberg API and keeps it in a 0600
+              file outside the workspace. It is never written into a project card, never sent
+              back to this page, and never put in a git remote.
+            </li>
+          </ol>
+          <div class="field">
+            <label for="cbToken">Access token</label>
+            <input id="cbToken" type="password" placeholder="Codeberg access token" autocomplete="off" spellcheck="false">
+          </div>
+          <p class="section-note" id="cbStorageNote"></p>
+        </div>
+      </div>
+
+      <footer class="modal-foot">
+        <span id="cbError" class="error"></span>
+        <div class="modal-actions">
+          <button id="cbDisconnect" class="ghost hidden" type="button">Disconnect</button>
+          <button id="cbCancel" class="ghost" type="button">Close</button>
+          <button id="cbSave" class="primary" type="button">Validate and save</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <div id="relaunchOverlay" class="relaunch hidden" role="alertdialog" aria-live="assertive" aria-labelledby="relaunchTitle">
+    <div class="relaunch-card">
+      <div class="relaunch-spinner" id="relaunchSpinner" aria-hidden="true"></div>
+      <h2 id="relaunchTitle">Relaunching Project Atlas</h2>
+      <p id="relaunchText" class="muted">The server is handing the port over. This page reconnects on its own.</p>
+      <code id="relaunchLog" class="relaunch-log"></code>
+      <div class="relaunch-actions">
+        <button id="relaunchReload" class="ghost hidden" type="button">Reload now</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

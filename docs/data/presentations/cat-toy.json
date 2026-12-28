@@ -1,0 +1,9 @@
+{
+  "available": true,
+  "markdown": "# Cat Toy\n\nThe project folder now holds the toy itself, not just a card.\n\n```\ncat-toy/\n├── project.yml          # identity and prose\n├── project.ui.yml       # copies, links, review marks, consolidation record\n└── variants/\n    ├── micropython-flat/\n    ├── micropython-structured/\n    ├── mqtt-pattern/\n    ├── esp-idf-controller/\n    └── template-app/\n```\n\n`variants/MANIFEST.md` records where each folder came from. The five originals\nremain on the Drive and are listed in `project.ui.yml` with a `bundled` pointer;\nthe two phone copies are stale. No file was moved or deleted.\n\nWi-Fi and MQTT credentials were removed before committing; see the manifest.\n",
+  "path": "/projects/cat-toy/README.md",
+  "name": "README.md",
+  "size": 707,
+  "updated": "2026-11-22T12:08:03",
+  "truncated": false
+}
