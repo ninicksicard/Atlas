@@ -60,4 +60,24 @@
       return reply({ error: String(error.message || error) }, 500);
     }
   };
+
+  // The archive route is the only GET the demo cannot serve; send the
+  // Project Atlas card's download button to the published release instead.
+  const ATLAS_RELEASE_URL = "https://github.com/ninicksicard/Atlas/archive/refs/tags/v0.1.0.tar.gz";
+  const rewriteArchiveLinks = () => {
+    for (const link of document.querySelectorAll("a.sync-download")) {
+      const href = link.getAttribute("href") || "";
+      if (!/\/project\/(?:project-atlas|atlas)\/archive$/.test(href)) continue;
+      if (link.dataset.atlasRelease === "1") continue;
+      link.href = ATLAS_RELEASE_URL;
+      link.dataset.atlasRelease = "1";
+      link.removeAttribute("download");
+      link.title = "Download the Atlas release as a .tar.gz";
+    }
+  };
+  new MutationObserver(rewriteArchiveLinks).observe(document.body, {
+    childList: true,
+    subtree: true,
+  });
+  rewriteArchiveLinks();
 })();
