@@ -1,0 +1,1071 @@
+#!/usr/bin/env python3
+"""Command-line access to the Project Atlas registry.
+
+    ./atlasctl review               # markdown brief of the saved review marks
+    ./atlasctl review --json        # the same, machine-readable
+    ./atlasctl review --all         # include projects with no marks
+    ./atlasctl review --project cat-toy
+    ./atlasctl copies cat-toy        # why each copy is missing or behind
+    ./atlasctl copies cat-toy --deep # compare each copy with the folder
+    ./atlasctl state                # summary of every card
+    ./atlasctl github status        # connected account (token never printed)
+    ./atlasctl github plan cat-toy  # what a push would do, without doing it
+    ./atlasctl github push cat-toy --yes
+    ./atlasctl codeberg status      # connected Codeberg account
+    ./atlasctl codeberg connect     # validate and store a Codeberg token
+    ./atlasctl codeberg plan cat-toy
+    ./atlasctl codeberg push cat-toy --yes
+    ./atlasctl launch show cat-toy  # the launch buttons on a card
+    ./atlasctl launch set cat-toy --file button.json
+    ./atlasctl launch clear cat-toy
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import getpass
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from atlas import codeberg as codeberg_api
+from atlas.github import (
+    Auth,
+    build_plan,
+    connect,
+    execute_push,
+    format_plan,
+    resolve_auth_path,
+)
+from atlas.intake import format_report, run_intake
+from atlas.launch import inspect as inspect_launch
+from atlas.store import Atlas, AtlasError, read_yaml, today, write_yaml_atomic
+
+HERE = Path(__file__).resolve().parent
+
+
+def load_config(path: Path) -> dict[str, Any]:
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise AtlasError(f"cannot read {path}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise AtlasError(f"invalid JSON in {path}: {exc}") from exc
+    if not isinstance(config, dict) or not isinstance(config.get("roots"), list):
+        raise AtlasError("config must contain a 'roots' list")
+    return config
+
+
+def build_atlas(config: dict[str, Any]) -> Atlas:
+    return Atlas(
+        config["roots"],
+        scan_depth=int(config.get("scan_depth", 4)),
+        mirrors=config.get("mirrors", []),
+    )
+
+
+def build_auth(config: dict[str, Any], atlas: Atlas | None = None) -> Auth:
+    try:
+        workspace = atlas.workspace_root if atlas else None
+    except AtlasError:
+        workspace = None
+    return Auth(resolve_auth_path(config, workspace))
+
+
+def build_codeberg_auth(config: dict[str, Any], atlas: Atlas | None = None) -> Auth:
+    try:
+        workspace = atlas.workspace_root if atlas else None
+    except AtlasError:
+        workspace = None
+    return Auth(codeberg_api.resolve_codeberg_auth_path(config, workspace))
+
+
+def folder_size(path: str, limit: int = 200_000_000) -> tuple[int, bool]:
+    total = 0
+    truncated = False
+    root = Path(path)
+    if not root.is_dir():
+        return 0, False
+    for item in root.rglob("*"):
+        try:
+            if item.is_file() and ".git" not in item.parts:
+                total += item.stat().st_size
+                if total >= limit:
+                    return total, True
+        except OSError:
+            continue
+    return total, False
+
+
+def human_bytes(size: int) -> str:
+    value = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024 or unit == "GB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} GB"
+
+
+def line(label: str, value: str) -> str:
+    return f"- **{label}**: {value}"
+
+
+def project_review(
+    project: dict[str, Any],
+    github: dict[str, Any] | None = None,
+    codeberg: dict[str, Any] | None = None,
+) -> list[str]:
+    out: list[str] = []
+    actions = project["actions"]
+    consolidation = project.get("consolidation") or {}
+    items = consolidation.get("items") or []
+    gh = project.get("github") or {}
+    cb = project.get("codeberg") or {}
+
+    out.append(f"## {project['name']} (`{project['id']}`)")
+    out.append("")
+    out.append(line("root", f"{project['root']} · {'writable' if project['writable'] else 'read-only'}"))
+    card = Path(project["card_path"])
+    size, truncated = folder_size(str(card.parent))
+    out.append(line("project folder", f"{human_bytes(size)}{'+' if truncated else ''} · `{card.parent}`"))
+    if project.get("family"):
+        out.append(line("family", str(project["family"])))
+    if gh.get("repo"):
+        extra = ""
+        last = gh.get("last_push")
+        if last:
+            extra = f" · last push {last['at'][:10]} `{last['commit'][:7]}`"
+        out.append(line("github", f"`{gh['repo']}` · {gh.get('visibility') or 'private'}{extra}"))
+    if cb.get("repo"):
+        extra = ""
+        last = cb.get("last_push")
+        if last:
+            extra = f" · last push {last['at'][:10]} `{last['commit'][:7]}`"
+        out.append(line("codeberg", f"`{cb['repo']}` · {cb.get('visibility') or 'private'}{extra}"))
+    if project.get("next"):
+        out.append(line("next", project["next"]))
+    if project.get("review"):
+        out.append(line("review note", project["review"].replace("\n", " ")))
+    out.append("")
+
+    out.append("**Marks**")
+    out.append("")
+    if actions.get("consolidate"):
+        if consolidation.get("completed_at"):
+            out.append(line(
+                "consolidate",
+                f"requested · already gathered {consolidation['completed_at']} "
+                f"({len(items)} variants) — no-op",
+            ))
+        else:
+            out.append(line("consolidate", "requested · pending"))
+    if actions.get("cleanup"):
+        out.append(line(
+            "cleanup",
+            "requested · audit every copy after gathering, fix its role and "
+            "record the result; nothing is deleted",
+        ))
+    if actions.get("rename_ok"):
+        out.append(line("rename", "allowed · no new name recorded — ask before renaming"))
+    if actions.get("backup_to"):
+        target = Path(actions["backup_to"]).expanduser()
+        state = "exists" if target.exists() else "missing"
+        out.append(line("backup", f"`{target}` · destination {state}"))
+    if actions.get("push_ok"):
+        bits = [
+            f"`{gh.get('repo') or 'no repository set'}`",
+            gh.get("visibility") or "private",
+            f"branch `{gh.get('branch') or 'main'}`",
+        ]
+        if gh.get("create"):
+            bits.append("create if missing")
+        last = gh.get("last_push")
+        if last:
+            bits.append(f"last push {last['at'][:10]} `{last['commit'][:7]}`")
+        if github is not None:
+            bits.append(
+                f"account @{github['login']}" if github.get("connected") else "GitHub NOT connected"
+            )
+        out.append(line("push", " · ".join(bits)))
+    if actions.get("codeberg_push_ok"):
+        bits = [
+            f"`{cb.get('repo') or 'no repository set'}`",
+            cb.get("visibility") or "private",
+            f"branch `{cb.get('branch') or 'main'}`",
+        ]
+        if cb.get("create"):
+            bits.append("create if missing")
+        last = cb.get("last_push")
+        if last:
+            bits.append(f"last push {last['at'][:10]} `{last['commit'][:7]}`")
+        if codeberg is not None:
+            bits.append(
+                f"account @{codeberg['login']}"
+                if codeberg.get("connected")
+                else "Codeberg NOT connected"
+            )
+        out.append(line("push codeberg", " · ".join(bits)))
+    if actions.get("publish_ok"):
+        out.append(line("publish", "allowed · propose the exact public target first"))
+    if actions.get("archive_ok"):
+        out.append(line("archive", "allowed · propose the destination first"))
+    if actions.get("analyze"):
+        out.append(line("analyze", "requested · inspect code, filenames and file types, then improve the card"))
+    if actions.get("presentation"):
+        out.append(line(
+            "presentation",
+            "requested · add or update README.md as a deliberate presentation "
+            "page with structure, visuals and diagrams",
+        ))
+    launch_buttons = project.get("launch") or []
+    if actions.get("launch"):
+        if launch_buttons:
+            out.append(line(
+                "launch",
+                "requested · current button(s): "
+                + ", ".join(f"`{button['label']}`" for button in launch_buttons),
+            ))
+        else:
+            out.append(line(
+                "launch",
+                "requested · no button yet · inspect how the project opens or "
+                "runs, then write one with `atlasctl launch set`",
+            ))
+    if project.get("launch_error"):
+        out.append(line("launch error", project["launch_error"]))
+    import_request = project.get("import") or {}
+    if actions.get("import_ok"):
+        out.append(line(
+            "import",
+            f"requested · `{import_request.get('from') or 'source not recorded'}` "
+            f"→ `{import_request.get('to') or Path(project['card_path']).parent}`",
+        ))
+    elif import_request.get("status") == "completed":
+        out.append(line(
+            "import",
+            f"completed {import_request.get('completed_at') or ''} · "
+            f"{import_request.get('files') or 0} files",
+        ))
+    if not any(actions.get(key) for key in (
+        "consolidate", "cleanup", "rename_ok", "publish_ok", "archive_ok",
+        "analyze", "launch", "import_ok", "push_ok", "codeberg_push_ok",
+        "presentation",
+    )) and not actions.get("backup_to"):
+        out.append("- no actions requested")
+    merge = project.get("merge")
+    if merge:
+        members = ", ".join(f"`{member}`" for member in merge.get("members", []))
+        out.append(line("merge", f"target for {members or '—'} · {merge.get('note') or 'no note'}"))
+    elif project.get("merge_into"):
+        out.append(line("merge", f"requested into `{project['merge_into']}`"))
+    out.append("")
+
+    copies = project.get("copies") or []
+    if copies:
+        out.append(f"**Copies ({len(copies)})**")
+        out.append("")
+        for copy in copies:
+            bits = [copy["role"]]
+            if copy["exists"]:
+                bits.extend([
+                    human_bytes(int(copy.get("bytes") or 0)),
+                    f"{copy['files']} files",
+                    copy.get("last_modified") or "unknown date",
+                ])
+            else:
+                bits.append(f"UNAVAILABLE — {copy.get('reason') or 'missing'}")
+            verdict = (copy.get("freshness") or {}).get("verdict")
+            if verdict in ("behind", "source-newer", "differs"):
+                bits.append(verdict.upper())
+            if copy.get("bundled"):
+                bits.append(f"bundled as `{copy['bundled']}`")
+            out.append(f"- {' · '.join(bits)}")
+            out.append(f"  `{copy['path']}`")
+        out.append("")
+
+    if items:
+        out.append(f"**Bundled variants ({len(items)})**")
+        out.append("")
+        for item in items:
+            out.append(f"- `{item['to']}` — {item['files']} files · from `{item['from']}`")
+        out.append("")
+
+    suggestions = project.get("backup_suggestions") or []
+    if suggestions:
+        out.append("**Backup suggestions**")
+        out.append("")
+        for suggestion in suggestions:
+            out.append(f"- `{suggestion['path']}` ({suggestion['label']})")
+        out.append("")
+
+    return out
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    projects = atlas.scan(force=True)
+    github = build_auth(config, atlas).status()
+    codeberg = build_codeberg_auth(config, atlas).status()
+    if args.project:
+        projects = [project for project in projects if project["id"] == args.project]
+        if not projects:
+            print(f"unknown project: {args.project}", file=sys.stderr)
+            return 2
+    elif not args.all:
+        projects = [project for project in projects if project["needs_review"]]
+
+    if args.json:
+        print(json.dumps({
+            "generated_at": dt.date.today().isoformat(),
+            "github": github,
+            "codeberg": codeberg,
+            "projects": projects,
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    header = f"# Project Atlas review — {dt.date.today().isoformat()}"
+    print(header)
+    print()
+    if not projects:
+        print("No projects are marked for review.")
+        return 0
+    print(f"{len(projects)} project(s) with saved marks.")
+    print()
+    if any(project["actions"].get("push_ok") for project in projects):
+        if github.get("connected"):
+            print(f"GitHub: @{github['login']} · token `{github['token_hint']}` · {github['auth_file']}")
+        else:
+            print(f"GitHub: **not connected** — the user must connect it in the Atlas UI (`{github['auth_file']}`)")
+        print()
+    if any(project["actions"].get("codeberg_push_ok") for project in projects):
+        if codeberg.get("connected"):
+            print(f"Codeberg: @{codeberg['login']} · token `{codeberg['token_hint']}` · {codeberg['auth_file']}")
+        else:
+            print(f"Codeberg: **not connected** — the user must connect it in the Atlas UI (`{codeberg['auth_file']}`)")
+        print()
+    for project in projects:
+        print("\n".join(project_review(project, github, codeberg)))
+    return 0
+
+
+def _deep_compare(source: Path, copy: Path, timeout: int = 120) -> dict[str, Any]:
+    """Ask rsync what it would change to make ``copy`` match ``source``.
+
+    The Atlas cards are metadata rather than content, so they are excluded the
+    same way the cheap verdict excludes them.
+    """
+    rsync = shutil.which("rsync")
+    if rsync is None:
+        return {"ok": False, "note": "rsync is not installed"}
+    try:
+        result = subprocess.run(
+            [
+                rsync, "-ain", "--delete",
+                "--exclude=/project.yml",
+                "--exclude=/project.ui.yml",
+                "--exclude=/project.ui.yml.bak",
+                f"{source}/", f"{copy}/",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "note": f"no answer after {timeout} s"}
+    except OSError as exc:
+        return {"ok": False, "note": f"cannot run rsync: {exc}"}
+    if result.returncode != 0:
+        rows = [row for row in result.stderr.strip().splitlines() if row.strip()]
+        return {"ok": False, "note": rows[-1] if rows else "rsync failed"}
+    changes = [row for row in result.stdout.splitlines() if row.strip()]
+    return {"ok": True, "changes": len(changes)}
+
+
+def _freshness_line(copy: dict[str, Any]) -> str:
+    """One sentence describing how a copy compares with the project folder."""
+    fresh = copy.get("freshness") or {}
+    verdict = fresh.get("verdict")
+    if verdict == "current":
+        return "current — same file count and bytes as the folder"
+    if verdict == "source-newer":
+        return (
+            "source newer — the folder changed after the copy "
+            f"({fresh.get('source_newest') or 'newer'})"
+        )
+    if verdict in ("behind", "differs"):
+        return (
+            f"{verdict} — folder {fresh.get('source_files', 0)} files / "
+            f"{human_bytes(int(fresh.get('source_bytes') or 0))}, copy "
+            f"{copy['files']} files / {human_bytes(int(copy.get('bytes') or 0))}"
+        )
+    return str(fresh.get("note") or "not compared")
+
+
+def cmd_copies(args: argparse.Namespace) -> int:
+    """Audit a project's copies: reachable, current, and optionally deep."""
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    project = atlas.get(args.project)
+    folder = Path(project["card_path"]).parent
+    reports: list[dict[str, Any]] = []
+    for copy in project["copies"]:
+        copy_path = Path(copy["path"])
+        deep = None
+        if args.deep and copy["exists"] and copy["kind"] == "dir" and copy_path != folder:
+            deep = _deep_compare(folder, copy_path)
+        reports.append({
+            "path": copy["path"],
+            "role": copy["role"],
+            "state": copy.get("state"),
+            "reason": copy.get("reason"),
+            "exists": copy["exists"],
+            "files": copy["files"],
+            "bytes": copy["bytes"],
+            "last_modified": copy.get("last_modified"),
+            "freshness": copy.get("freshness"),
+            "bundled": copy.get("bundled") or "",
+            "deep": deep,
+        })
+    stats = project["copy_stats"]
+    summary = {
+        key: stats.get(key, 0)
+        for key in ("total", "present", "offline", "absent", "empty", "behind", "bytes")
+    }
+    recorded = None
+    if args.record:
+        ui_path = Path(project["ui_path"])
+        ui = read_yaml(ui_path) if ui_path.is_file() else {"version": 1}
+        ui["copies_audit"] = {
+            "at": today(),
+            "deep": bool(args.deep),
+            "summary": summary,
+            "items": [
+                {
+                    "path": item["path"],
+                    "role": item["role"],
+                    "state": item["state"],
+                    "reason": item["reason"],
+                    "files": item["files"],
+                    "bytes": item["bytes"],
+                    "freshness": (item["freshness"] or {}).get("verdict"),
+                    "duplicate_of": None,
+                    "deep_changes": (item["deep"] or {}).get("changes"),
+                }
+                for item in reports
+            ],
+        }
+        ui["actions"] = {**(ui.get("actions") or {}), "cleanup": False}
+        ui["updated"] = today()
+        write_yaml_atomic(ui_path, ui)
+        atlas.invalidate()
+        recorded = str(ui_path)
+
+    payload = {
+        "project": project["id"],
+        "folder": str(folder),
+        "summary": summary,
+        "copies": reports,
+        "recorded": recorded,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    out = [f"## {project['name']} (`{project['id']}`)", ""]
+    out.append(f"- folder: `{folder}`")
+    out.append(
+        f"- summary: {summary['present']} present · {summary['offline']} offline · "
+        f"{summary['absent']} not found · {summary['behind']} behind the folder"
+    )
+    if not reports:
+        out.append("- no copies recorded")
+    for item in reports:
+        title = f"- **{item['role']}** · {item['state']}"
+        if item["exists"]:
+            title += (
+                f" · {human_bytes(int(item['bytes']))} · {item['files']} files"
+                f" · {item['last_modified'] or 'unknown date'}"
+            )
+        else:
+            title += f" — {item['reason']}"
+        out.append(title)
+        out.append(f"  `{item['path']}`")
+        if item["exists"] and item["path"] != str(folder):
+            out.append(f"  {_freshness_line(item)}")
+        if item["deep"]:
+            deep = item["deep"]
+            if deep.get("ok"):
+                out.append(f"  deep: rsync would change {deep['changes']} entries")
+            else:
+                out.append(f"  deep: not checked — {deep.get('note')}")
+    if recorded:
+        out.append(f"\nAudit recorded in `{recorded}`; the `cleanup` mark is cleared.")
+    else:
+        out.append(f"\nRecord this audit: `atlasctl copies {project['id']} --record`")
+    print("\n".join(out))
+    return 0
+
+
+def cmd_state(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    projects = atlas.scan(force=True)
+    print(f"{len(projects)} card(s) across {len(atlas.roots)} roots")
+    print()
+    for project in projects:
+        marks = []
+        if project["needs_review"]:
+            marks.append("review")
+        if project["copy_stats"]["bundled"]:
+            marks.append(f"{project['copy_stats']['bundled']} bundled")
+        if project.get("merge"):
+            marks.append("merge target")
+        elif project.get("merge_into"):
+            marks.append(f"merge → {project['merge_into']}")
+        if project["actions"].get("analyze"):
+            marks.append("analyze")
+        if project["actions"].get("launch"):
+            marks.append("launch")
+        if project.get("launch"):
+            marks.append(f"{len(project['launch'])} button(s)")
+        if project["actions"].get("import_ok"):
+            marks.append("import")
+        if project["actions"].get("push_ok"):
+            marks.append(f"push → {project.get('github', {}).get('repo') or '?'}")
+        if project["actions"].get("codeberg_push_ok"):
+            marks.append(f"push → codeberg:{project.get('codeberg', {}).get('repo') or '?'}")
+        suffix = f"  ({', '.join(marks)})" if marks else ""
+        print(f"- {project['id']:<24} {project['name']}{suffix}")
+    return 0
+
+
+def cmd_intake(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    card = None
+    paths: list[Path] = []
+
+    if args.project:
+        project = atlas.get(args.project)
+        card = project
+        paths.append(Path(project["card_path"]).parent)
+    for raw in args.path:
+        path = Path(raw).expanduser()
+        if not path.is_dir():
+            print(f"not a folder: {path}", file=sys.stderr)
+            return 2
+        paths.append(path.resolve())
+    if not paths:
+        print("intake: pass --project <id> or --path <project folder>", file=sys.stderr)
+        return 2
+
+    try:
+        report = run_intake(
+            downloads=Path(args.downloads).expanduser(),
+            project_paths=paths,
+            card=card,
+            context_text=args.context or [],
+            libraries=config.get("libraries", []),
+            days=args.days,
+            since=args.since,
+        )
+    except ValueError as exc:
+        print(f"intake: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=lambda value: sorted(value) if isinstance(value, set) else str(value)))
+    else:
+        print(format_report(report))
+    return 0
+
+
+def cmd_libraries(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    libraries = config.get("libraries", [])
+    if not libraries:
+        print("No libraries configured in config.json.")
+        return 0
+    for library in libraries:
+        path = Path(str(library["path"])).expanduser()
+        state = "available" if path.is_dir() else "missing"
+        writable = "writable" if library.get("writable") else "read-only"
+        print(f"- {library.get('name')}: {path} ({state}, {writable})")
+    return 0
+
+
+# -- launch ------------------------------------------------------------------
+
+
+def cmd_launch_show(args: argparse.Namespace) -> int:
+    """Print a project's launch buttons and whether each one resolves."""
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    project = atlas.get(args.project)
+    folder = Path(project["card_path"]).parent
+    buttons = project.get("launch") or []
+    report = inspect_launch(buttons, folder)
+    problems = [item for item in report if not item["ok"]]
+
+    if args.json:
+        print(json.dumps({
+            "project": project["id"],
+            "name": project["name"],
+            "folder": str(folder),
+            "mark": bool(project["actions"].get("launch")),
+            "error": project.get("launch_error"),
+            "buttons": report,
+        }, ensure_ascii=False, indent=2))
+        return 1 if problems or project.get("launch_error") else 0
+
+    print(f"## {project['name']} (`{project['id']}`)")
+    print()
+    print(f"- folder: `{folder}`")
+    print(
+        "- mark: requested"
+        if project["actions"].get("launch")
+        else "- mark: not requested"
+    )
+    if project.get("launch_error"):
+        print(f"- config error: {project['launch_error']}")
+    if not report:
+        print("- no launch button; write one with "
+              f"`atlasctl launch set {project['id']} --file button.json`")
+        return 1 if project.get("launch_error") else 0
+    print()
+    for item in report:
+        print(f"{item['index'] + 1}. **{item['label']}** · {item['kind']}")
+        if item["command"]:
+            print(f"   command: `{shlex.join(item['command'])}`")
+        if item["cwd"] and item["kind"] == "command":
+            print(f"   cwd: `{item['cwd']}`")
+        if item["url"] and item["kind"] == "url":
+            print(f"   opens: `{item['url']}`")
+        elif item["url"]:
+            print(f"   opens after launch: `{item['url']}`")
+        if item["note"]:
+            print(f"   note: {item['note']}")
+        if not item["ok"]:
+            print(f"   PROBLEM: {item['problem']}")
+    return 1 if problems or project.get("launch_error") else 0
+
+
+def cmd_launch_set(args: argparse.Namespace) -> int:
+    """Validate and store one or more launch buttons in project.ui.yml."""
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    if args.button_json and args.file:
+        raise AtlasError("pass --button-json or --file, not both")
+    if args.file:
+        if args.file == "-":
+            raw = sys.stdin.read()
+        else:
+            path = Path(args.file).expanduser()
+            try:
+                raw = path.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise AtlasError(f"cannot read {path}: {exc}") from exc
+    else:
+        raw = args.button_json or ""
+    if not raw.strip():
+        raise AtlasError("pass --button-json '<json>' or --file <path>")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise AtlasError(f"launch config is not valid JSON: {exc}") from exc
+
+    project = atlas.record_launch(args.project, payload)
+    if args.json:
+        print(json.dumps({
+            "project": project["id"],
+            "folder": str(Path(project["card_path"]).parent),
+            "buttons": project.get("launch") or [],
+            "mark": project["actions"].get("launch"),
+        }, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Set {len(project['launch'])} launch button(s) on {project['name']}.")
+    for item in project["launch"]:
+        print(f"- **{item['label']}** · {item['kind']} · `{item['detail']}`")
+    print("`actions.launch` is cleared. Press Rescan in Atlas to see the button.")
+    return 0
+
+
+def cmd_launch_clear(args: argparse.Namespace) -> int:
+    """Remove the sidecar launch buttons and clear the request mark."""
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    project = atlas.clear_launch(args.project)
+    print(f"Removed the launch buttons from {project['name']} in project.ui.yml.")
+    print("`actions.launch` is cleared.")
+    if project.get("launch"):
+        print("project.yml still declares a fallback launch button.")
+    return 0
+
+
+# -- github ------------------------------------------------------------------
+
+
+def cmd_github_status(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    status = build_auth(config, build_atlas(config)).status()
+    if args.json:
+        print(json.dumps(status, indent=2))
+        return 0
+    if not status["connected"]:
+        print("GitHub is not connected.")
+        print(f"Connect it in the Atlas UI, or run: atlasctl github connect")
+        print(f"Token file: {status['auth_file']}")
+        return 0
+    print(f"Connected as @{status['login']}" + (f" ({status['name']})" if status.get("name") else ""))
+    print(f"Token   {status['token_hint']} · scopes: {', '.join(status['scopes']) or 'fine-grained'}")
+    print(f"File    {status['auth_file']}")
+    print(f"Checked {status['verified_at']}")
+    return 0
+
+
+def cmd_github_connect(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    auth = build_auth(config, build_atlas(config))
+    token = (args.token or "").strip()
+    if not token and args.token_file:
+        if args.token_file == "-":
+            token = sys.stdin.read().strip()
+        else:
+            token = Path(args.token_file).expanduser().read_text(encoding="utf-8").strip()
+    if not token:
+        print("Paste a GitHub token (classic with 'repo', or fine-grained with")
+        print("Contents: read/write and Administration: write for creating repos).")
+        print("Create one at https://github.com/settings/tokens/new?scopes=repo")
+        token = getpass.getpass("Token (hidden): ").strip()
+    if not token:
+        print("no token given", file=sys.stderr)
+        return 2
+    status = connect(token, config, auth)
+    if args.json:
+        print(json.dumps(status, indent=2))
+    else:
+        print(f"Connected as @{status['login']} · token stored in {status['auth_file']} (mode 600)")
+        if not any(scope in {"repo", "public_repo"} for scope in status["scopes"]):
+            print("note: the token reports no 'repo' scope; private repositories may be refused")
+    return 0
+
+
+def cmd_github_disconnect(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    auth = build_auth(config, build_atlas(config))
+    removed = auth.clear()
+    print(f"{'removed' if removed else 'no token at'} {auth.path}")
+    return 0
+
+
+def cmd_github_repos(args: argparse.Namespace) -> int:
+    from atlas.github import API_BASE, GitHubApi
+
+    config = load_config(Path(args.config))
+    auth = build_auth(config, build_atlas(config))
+    token = auth.token()
+    if not token:
+        print("GitHub is not connected", file=sys.stderr)
+        return 2
+    api = GitHubApi(token, str((config.get("github") or {}).get("api_base") or API_BASE))
+    for repo in api.repos(limit=args.limit):
+        print(f"- {repo['full_name']:<48} {'private' if repo['private'] else 'public ':<8} {repo['updated_at'][:10]}")
+    return 0
+
+
+def cmd_github_plan(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    auth = build_auth(config, atlas)
+    project = atlas.get(args.project)
+    plan = build_plan(
+        atlas, project, config, auth,
+        repo=args.repo, visibility=args.visibility, branch=args.branch,
+    )
+    if args.json:
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+    else:
+        print(format_plan(plan))
+    return 0 if plan["ready"] else 1
+
+
+def cmd_github_push(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    auth = build_auth(config, atlas)
+    report = execute_push(
+        atlas, args.project, config, auth,
+        yes=args.yes,
+        repo=args.repo, visibility=args.visibility, branch=args.branch,
+        message=args.message,
+    )
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Pushed {report['project']} → {report['url']}")
+    print(f"  branch  {report['branch']} @ {report['commit'][:7]}")
+    print(f"  files   {report['files']} · {report['bytes'] / 1e6:.1f} MB")
+    for step in report["steps"]:
+        print(f"  · {step}")
+    print(f"  mark    actions.push_ok cleared")
+    return 0
+
+
+# -- codeberg ----------------------------------------------------------------
+
+
+def cmd_codeberg_status(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    status = build_codeberg_auth(config, build_atlas(config)).status()
+    if args.json:
+        print(json.dumps(status, indent=2))
+        return 0
+    if not status["connected"]:
+        print("Codeberg is not connected.")
+        print("Connect it in the Atlas UI, or run: atlasctl codeberg connect")
+        print(f"Token file: {status['auth_file']}")
+        return 0
+    print(f"Connected as @{status['login']}" + (f" ({status['name']})" if status.get("name") else ""))
+    print(f"Token   {status['token_hint']}")
+    print(f"File    {status['auth_file']}")
+    print(f"Checked {status['verified_at']}")
+    return 0
+
+
+def cmd_codeberg_connect(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    auth = build_codeberg_auth(config, build_atlas(config))
+    token = (args.token or "").strip()
+    if not token and args.token_file:
+        if args.token_file == "-":
+            token = sys.stdin.read().strip()
+        else:
+            token = Path(args.token_file).expanduser().read_text(encoding="utf-8").strip()
+    if not token:
+        print("Paste a Codeberg access token.")
+        print("Create one at https://codeberg.org/user/settings/applications")
+        token = getpass.getpass("Token (hidden): ").strip()
+    if not token:
+        print("no token given", file=sys.stderr)
+        return 2
+    status = codeberg_api.connect(token, config, auth)
+    if args.json:
+        print(json.dumps(status, indent=2))
+    else:
+        print(f"Connected as @{status['login']} · token stored in {status['auth_file']} (mode 600)")
+    return 0
+
+
+def cmd_codeberg_disconnect(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    auth = build_codeberg_auth(config, build_atlas(config))
+    removed = auth.clear()
+    print(f"{'removed' if removed else 'no token at'} {auth.path}")
+    return 0
+
+
+def cmd_codeberg_repos(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    auth = build_codeberg_auth(config, build_atlas(config))
+    token = auth.token()
+    if not token:
+        print("Codeberg is not connected", file=sys.stderr)
+        return 2
+    api = codeberg_api.CodebergApi(
+        token, str((config.get("codeberg") or {}).get("api_base") or codeberg_api.API_BASE)
+    )
+    for repo in api.repos(limit=args.limit):
+        print(f"- {repo['full_name']:<48} {'private' if repo['private'] else 'public ':<8} {repo['updated_at'][:10]}")
+    return 0
+
+
+def cmd_codeberg_plan(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    auth = build_codeberg_auth(config, atlas)
+    project = atlas.get(args.project)
+    plan = build_plan(
+        atlas, project, config, auth,
+        repo=args.repo, visibility=args.visibility, branch=args.branch,
+        provider="codeberg",
+    )
+    if args.json:
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+    else:
+        print(format_plan(plan))
+    return 0 if plan["ready"] else 1
+
+
+def cmd_codeberg_push(args: argparse.Namespace) -> int:
+    config = load_config(Path(args.config))
+    atlas = build_atlas(config)
+    auth = build_codeberg_auth(config, atlas)
+    report = execute_push(
+        atlas, args.project, config, auth,
+        yes=args.yes,
+        repo=args.repo, visibility=args.visibility, branch=args.branch,
+        message=args.message,
+        provider="codeberg",
+    )
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Pushed {report['project']} → {report['url']}")
+    print(f"  branch  {report['branch']} @ {report['commit'][:7]}")
+    print(f"  files   {report['files']} · {report['bytes'] / 1e6:.1f} MB")
+    for step in report["steps"]:
+        print(f"  · {step}")
+    print("  mark    actions.codeberg_push_ok cleared")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Project Atlas CLI")
+    parser.add_argument("--config", default=str(HERE / "config.json"))
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    review = sub.add_parser("review", help="print the saved review marks")
+    review.add_argument("--json", action="store_true", help="machine-readable output")
+    review.add_argument("--all", action="store_true", help="include projects without marks")
+    review.add_argument("--project", help="restrict to one project id")
+    review.set_defaults(func=cmd_review)
+
+    copies = sub.add_parser("copies", help="audit a project's copies: reachable, current, duplicate")
+    copies.add_argument("project", help="project id")
+    copies.add_argument("--deep", action="store_true", help="compare each copy with the folder (rsync dry run)")
+    copies.add_argument("--record", action="store_true", help="store the audit in project.ui.yml and clear the cleanup mark")
+    copies.add_argument("--json", action="store_true")
+    copies.set_defaults(func=cmd_copies)
+
+    state = sub.add_parser("state", help="summarise every card")
+    state.set_defaults(func=cmd_state)
+
+    intake = sub.add_parser("intake", help="triage recent downloads against a project")
+    intake.add_argument("--project", help="project card id")
+    intake.add_argument("--path", action="append", default=[], help="project folder (repeatable)")
+    intake.add_argument("--days", type=int, default=3, help="download window in days")
+    intake.add_argument("--since", help="ISO date lower bound instead of --days")
+    intake.add_argument("--downloads", default="~/Downloads", help="downloads folder")
+    intake.add_argument("--context", action="append", default=[], help="extra context tokens")
+    intake.add_argument("--json", action="store_true", help="machine-readable output")
+    intake.set_defaults(func=cmd_intake)
+
+    libraries = sub.add_parser("libraries", help="list configured part libraries")
+    libraries.set_defaults(func=cmd_libraries)
+
+    launch = sub.add_parser("launch", help="show, set or clear a project's launch buttons")
+    launch_sub = launch.add_subparsers(dest="launch_command", required=True)
+
+    launch_show = launch_sub.add_parser("show", help="print the buttons and validate them")
+    launch_show.add_argument("project", help="project id")
+    launch_show.add_argument("--json", action="store_true")
+    launch_show.set_defaults(func=cmd_launch_show)
+
+    launch_set = launch_sub.add_parser("set", help="store one or more buttons and clear the mark")
+    launch_set.add_argument("project", help="project id")
+    launch_set.add_argument(
+        "--button-json",
+        help="one button object or a list of them, as JSON",
+    )
+    launch_set.add_argument(
+        "--file",
+        help="read the button JSON from a file, or - for stdin",
+    )
+    launch_set.add_argument("--json", action="store_true", help="machine-readable output")
+    launch_set.set_defaults(func=cmd_launch_set)
+
+    launch_clear = launch_sub.add_parser("clear", help="remove the buttons and clear the mark")
+    launch_clear.add_argument("project", help="project id")
+    launch_clear.set_defaults(func=cmd_launch_clear)
+
+    github = sub.add_parser("github", help="connect an account, plan and push projects")
+    github_sub = github.add_subparsers(dest="github_command", required=True)
+
+    gh_status = github_sub.add_parser("status", help="show the connected account")
+    gh_status.add_argument("--json", action="store_true")
+    gh_status.set_defaults(func=cmd_github_status)
+
+    gh_connect = github_sub.add_parser("connect", help="validate and store a token")
+    gh_connect.add_argument("--token", help="token string (prefer --token-file or the prompt)")
+    gh_connect.add_argument("--token-file", help="file holding the token, or - for stdin")
+    gh_connect.add_argument("--json", action="store_true")
+    gh_connect.set_defaults(func=cmd_github_connect)
+
+    gh_disconnect = github_sub.add_parser("disconnect", help="forget the stored token")
+    gh_disconnect.set_defaults(func=cmd_github_disconnect)
+
+    gh_repos = github_sub.add_parser("repos", help="list repositories the token can see")
+    gh_repos.add_argument("--limit", type=int, default=200)
+    gh_repos.set_defaults(func=cmd_github_repos)
+
+    gh_plan = github_sub.add_parser("plan", help="what a push would commit, without pushing")
+    gh_plan.add_argument("project", help="project id")
+    gh_plan.add_argument("--repo", help="owner/repository override")
+    gh_plan.add_argument("--visibility", choices=["private", "public"])
+    gh_plan.add_argument("--branch")
+    gh_plan.add_argument("--json", action="store_true")
+    gh_plan.set_defaults(func=cmd_github_plan)
+
+    gh_push = github_sub.add_parser("push", help="commit and push a marked project")
+    gh_push.add_argument("project", help="project id")
+    gh_push.add_argument("--yes", action="store_true", help="confirm the push (required)")
+    gh_push.add_argument("--repo", help="owner/repository override")
+    gh_push.add_argument("--visibility", choices=["private", "public"])
+    gh_push.add_argument("--branch")
+    gh_push.add_argument("--message", help="commit subject")
+    gh_push.add_argument("--json", action="store_true")
+    gh_push.set_defaults(func=cmd_github_push)
+
+    codeberg = sub.add_parser("codeberg", help="connect a Codeberg account")
+    codeberg_sub = codeberg.add_subparsers(dest="codeberg_command", required=True)
+
+    cb_status = codeberg_sub.add_parser("status", help="show the connected account")
+    cb_status.add_argument("--json", action="store_true")
+    cb_status.set_defaults(func=cmd_codeberg_status)
+
+    cb_connect = codeberg_sub.add_parser("connect", help="validate and store a token")
+    cb_connect.add_argument("--token", help="token string (prefer --token-file or the prompt)")
+    cb_connect.add_argument("--token-file", help="file holding the token, or - for stdin")
+    cb_connect.add_argument("--json", action="store_true")
+    cb_connect.set_defaults(func=cmd_codeberg_connect)
+
+    cb_disconnect = codeberg_sub.add_parser("disconnect", help="forget the stored token")
+    cb_disconnect.set_defaults(func=cmd_codeberg_disconnect)
+
+    cb_repos = codeberg_sub.add_parser("repos", help="list repositories the token can see")
+    cb_repos.add_argument("--limit", type=int, default=50)
+    cb_repos.set_defaults(func=cmd_codeberg_repos)
+
+    cb_plan = codeberg_sub.add_parser("plan", help="what a push would commit, without pushing")
+    cb_plan.add_argument("project", help="project id")
+    cb_plan.add_argument("--repo", help="owner/repository override")
+    cb_plan.add_argument("--visibility", choices=["private", "public"])
+    cb_plan.add_argument("--branch")
+    cb_plan.add_argument("--json", action="store_true")
+    cb_plan.set_defaults(func=cmd_codeberg_plan)
+
+    cb_push = codeberg_sub.add_parser("push", help="commit and push a marked project")
+    cb_push.add_argument("project", help="project id")
+    cb_push.add_argument("--yes", action="store_true", help="confirm the push (required)")
+    cb_push.add_argument("--repo", help="owner/repository override")
+    cb_push.add_argument("--visibility", choices=["private", "public"])
+    cb_push.add_argument("--branch")
+    cb_push.add_argument("--message", help="commit subject")
+    cb_push.add_argument("--json", action="store_true")
+    cb_push.set_defaults(func=cmd_codeberg_push)
+
+    args = parser.parse_args()
+    try:
+        return args.func(args)
+    except AtlasError as exc:
+        print(f"atlasctl: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

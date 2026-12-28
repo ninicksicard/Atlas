@@ -1,0 +1,60 @@
+version: 1
+actions:
+  rename_ok: false
+  publish_ok: false
+  archive_ok: false
+  consolidate: false
+  cleanup: false
+  analyze: false
+  launch: false
+  import_ok: false
+  push_ok: false
+  codeberg_push_ok: false
+  backup_to: null
+review: ''
+notes: 'Mirror: `/run/media/backup/Projects mirror/project-atlas` — created 2026-11-28,
+  verified identical (183 files).
+
+  '
+copies:
+- path: ~/Projects/project-atlas
+  role: source
+  note: The working copy; the app, its cards and its config all live here.
+  bundled: ''
+- path: /run/media/backup/Projects mirror/project-atlas
+  role: mirror
+  note: backup mirror, verified 2026-11-28 (183 files)
+  bundled: ''
+links:
+- kind: related
+  target: cat-toy
+  note: First test sample; the project that exposed the template family.
+- kind: github
+  target: https://github.com/ninicksicard/Atlas
+  note: public repository
+- kind: codeberg
+  target: https://codeberg.org/ninicksicard/project-atlas
+  note: pushed 2026-12-20
+updated: '2026-12-20'
+github:
+  repo: ninicksicard/Atlas
+  visibility: public
+  branch: main
+  create: true
+codeberg:
+  repo: ninicksicard/project-atlas
+  visibility: private
+  branch: main
+  create: true
+  last_push:
+    at: '2026-12-20T11:24:53'
+    commit: 2daba0ff6f997abdb3def5f2c815f55b95fb2520
+    url: https://codeberg.org/ninicksicard/project-atlas
+    branch: main
+    files: 52
+    bytes: 3376851
+launch:
+- label: Open Project Atlas
+  kind: url
+  url: http://127.0.0.1:8765
+  note: Opens the already-running Atlas web UI.

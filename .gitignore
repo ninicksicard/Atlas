@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.bak
+.atlas-*
+.DS_Store
+.chromium/
+github.json
+codeberg.json
+site/

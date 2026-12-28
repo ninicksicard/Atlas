@@ -1,0 +1,17 @@
+[Unit]
+Description=Project Atlas web UI
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Projects/project-atlas
+ExecStart=/usr/bin/python3 %h/Projects/project-atlas/app.py
+# One log for every build: terminal starts, this unit, and UI relaunches all
+# append here, so the Relaunch button can reuse the same file.
+StandardOutput=append:%h/Projects/.atlas-work/atlas-server.log
+StandardError=append:%h/Projects/.atlas-work/atlas-server.log
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,36 @@
+id: atlas
+name: Atlas
+summary: "Local-first project registry with review marks: project.yml holds
+  identity, project.ui.yml holds copies, links and agent-facing marks. A
+  standard-library Python web app and CLI read those cards and act only on
+  requested marks."
+role: software
+family: project-registry
+tags: [python, web-ui, cli, yaml, metadata, local-first, project-registry]
+origin: null
+template: null
+next: "Register the SmartIOTTemplate family and the DIN/FFF EDA families as cards."
+updated: 2026-12-20
+notes: |
+  Entry points: `app.py` starts the HTTP server (default
+  http://127.0.0.1:8765); `atlasctl` is the CLI for review, copies, launch,
+  GitHub and Codeberg. The core is `atlas/store.py` (scanning, cards, YAML
+  sidecars) and `atlas/server.py` (JSON API); the UI is plain HTML/CSS/JS under
+  `static/`.
+
+  Stack: Python 3 standard library plus PyYAML, no build step. Reads
+  `project.yml` from every project it can find and writes only
+  `project.ui.yml`, so hand-written metadata and agent notes are never
+  clobbered. The cards are the source of truth; this app is a view over them.
+
+  Roots are configured in config.json. Read-only roots can be indexed and
+  linked, but only cards inside the writable workspace root can be edited.
+
+  State: the service is running on port 8765. Features include copies and
+  cleanup audits, launch buttons, imports, merges, GitHub/Codeberg push plans,
+  Syncthing devices and downloads intake; 9 unittest modules cover the store
+  and CLI (README: `python3 -m unittest discover -s tests -t . -v`).
+
+  Variants: the second recorded copy at the backup mirror is an older backup
+  (26 files vs 52 in the source), not a separate implementation; no
+  `variants/` directory was found.

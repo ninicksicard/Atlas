@@ -1,0 +1,75 @@
+{
+  "host": "0.0.0.0",
+  "port": 8765,
+  "scan_depth": 4,
+  "roots": [
+    {
+      "label": "workspace",
+      "path": "~/Projects",
+      "writable": true
+    },
+    {
+      "label": "drive",
+      "path": "/run/media/drive/MyDrive/Projects",
+      "writable": false
+    },
+    {
+      "label": "active",
+      "path": "/run/media/drive/ActiveProjects",
+      "writable": false
+    },
+    {
+      "label": "phone",
+      "path": "~/Documents/phone_documents/Projects",
+      "writable": false
+    }
+  ],
+  "mirrors": [
+    {
+      "label": "backup/Projects mirror",
+      "path": "/run/media/backup/Projects mirror"
+    },
+    {
+      "label": "MyDrive/Projects",
+      "path": "/run/media/drive/MyDrive/Projects"
+    }
+  ],
+  "libraries": [
+    {
+      "name": "workspace-library",
+      "path": "~/Projects/_library",
+      "writable": true
+    },
+    {
+      "name": "3d-model-library",
+      "path": "/run/media/drive/MyDrive/Projects/3D Model Library",
+      "writable": false
+    }
+  ],
+  "github": {
+    "auth_file": null,
+    "api_base": "https://api.github.com",
+    "web_base": "https://github.com",
+    "branch": "main",
+    "visibility": "private"
+  },
+  "codeberg": {
+    "auth_file": null,
+    "api_base": "https://codeberg.org/api/v1",
+    "web_base": "https://codeberg.org",
+    "branch": "main",
+    "visibility": "private"
+  },
+  "server": {
+    "log_file": null,
+    "relaunch": "auto"
+  },
+  "syncthing": {
+    "api_key": null,
+    "type": "sendonly",
+    "rescan_interval_s": 3600
+  },
+  "archive": {
+    "max_gb": 4
+  }
+}
